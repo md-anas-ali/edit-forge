@@ -1,0 +1,81 @@
+name: edit
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "candidates = ক্লিপ খোঁজা, build = edit বানানো"
+        type: choice
+        options: [candidates, build]
+        default: candidates
+      movie_url:
+        description: "Movie ফাইলের direct download URL"
+        required: true
+      music_url:
+        description: "গানের direct URL (build-এর জন্য)"
+        required: false
+      clips:
+        description: 'যেমন "12:30-12:40,45:10-45:18" (build-এর জন্য)'
+        required: false
+      top:
+        description: "candidate সংখ্যা"
+        default: "15"
+      every:
+        description: "কত beat পর পর cut"
+        default: "2"
+      speed:
+        description: "গানের speed"
+        default: "0.85"
+      length:
+        description: "ভিডিওর দৈর্ঘ্য (সেকেন্ড)"
+        default: "25"
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+      - name: Cache whisper model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-small
+      - name: Download inputs
+        env:
+          MOVIE_URL: ${{ inputs.movie_url }}
+          MUSIC_URL: ${{ inputs.music_url }}
+        run: |
+          curl -L --fail -o movie.mp4 "$MOVIE_URL"
+          if [ -n "$MUSIC_URL" ]; then curl -L --fail -o song.mp3 "$MUSIC_URL"; fi
+      - name: Run
+        env:
+          MODE: ${{ inputs.mode }}
+          CLIPS: ${{ inputs.clips }}
+          TOP: ${{ inputs.top }}
+          EVERY: ${{ inputs.every }}
+          SPEED: ${{ inputs.speed }}
+          LENGTH: ${{ inputs.length }}
+        run: |
+          if [ "$MODE" = "candidates" ]; then
+            python edit_pipeline.py candidates movie.mp4 --top "$TOP" --preview
+          else
+            python edit_pipeline.py build movie.mp4 song.mp3 --clips "$CLIPS" \
+              --every "$EVERY" --speed "$SPEED" --length "$LENGTH" --out edit.mp4
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ github.run_id }}
+          path: |
+            edit.mp4
+            candidates.json
+            previews/
+          if-no-files-found: ignore
+          retention-days: 7
