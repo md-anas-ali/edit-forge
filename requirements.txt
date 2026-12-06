@@ -1,0 +1,5 @@
+faster-whisper
+scenedetect[opencv]
+librosa
+numpy
+soundfile
