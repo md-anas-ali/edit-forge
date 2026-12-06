@@ -48,13 +48,29 @@ jobs:
         with:
           path: ~/.cache/huggingface
           key: whisper-small
+      - name: Install yt-dlp
+        run: pip install -U yt-dlp
       - name: Download inputs
         env:
           MOVIE_URL: ${{ inputs.movie_url }}
           MUSIC_URL: ${{ inputs.music_url }}
         run: |
-          curl -L --fail -o movie.mp4 "$MOVIE_URL"
-          if [ -n "$MUSIC_URL" ]; then curl -L --fail -o song.mp3 "$MUSIC_URL"; fi
+          dl() {
+            url="$1"; out="$2"
+            if echo "$url" | grep -Eq 'youtube\.com|youtu\.be'; then
+              yt-dlp -f "bv*[height<=1080]+ba/b" --merge-output-format mp4 -o "$out" "$url"
+            else
+              curl -L --fail -o "$out" "$url"
+            fi
+          }
+          dl "$MOVIE_URL" movie.mp4
+          if [ -n "$MUSIC_URL" ]; then
+            if echo "$MUSIC_URL" | grep -Eq 'youtube\.com|youtu\.be'; then
+              yt-dlp -x --audio-format mp3 -o "song.%(ext)s" "$MUSIC_URL"
+            else
+              curl -L --fail -o song.mp3 "$MUSIC_URL"
+            fi
+          fi
       - name: Run
         env:
           MODE: ${{ inputs.mode }}
